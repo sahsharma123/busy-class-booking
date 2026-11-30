@@ -1,14 +1,131 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
-
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STAFF
+  INSTRUCTOR
+}
+
+enum BookingStatus {
+  BOOKED
+  WAITLISTED
+  CANCELLED
+  ATTENDED
+  NO_SHOW
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  role      Role
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  primarySessions       Session[]
+  coInstructorSessions  SessionInstructor[]
+  bookingHistory BookingHistory[]
+}
+
+model Class {
+  id              String   @id @default(uuid())
+  title           String
+  description      String?
+  discipline      String
+  defaultDuration Int
+  defaultCapacity Int
+  archivedAt      DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  sessions Session[]
+}
+
+model Session {
+  id                  String   @id @default(uuid())
+  classId             String
+  primaryInstructorId  String
+  room                String
+  startTime            DateTime
+  duration             Int
+  capacity             Int
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  class              Class                @relation(fields: [classId], references: [id])
+  primaryInstructor  User                 @relation(fields: [primaryInstructorId], references: [id])
+  coInstructors      SessionInstructor[]
+  bookings Booking[]
+}
+
+model SessionInstructor {
+  id         String @id @default(uuid())
+  sessionId  String
+  instructorId String
+
+  session     Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  instructor  User    @relation(fields: [instructorId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, instructorId])
+}
+
+model Member {
+  id                  String   @id @default(uuid())
+  name                String
+  email               String?
+  phone               String?
+  membershipExpiresAt  DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  bookings Booking[]
+  alertDismissals MemberAlertDismissal[]
+}
+
+model Booking {
+  id        String        @id @default(uuid())
+  memberId  String
+  sessionId String
+  status    BookingStatus @default(BOOKED)
+  bookedAt  DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  member  Member  @relation(fields: [memberId], references: [id])
+  session Session @relation(fields: [sessionId], references: [id])
+
+  @@unique([memberId, sessionId])
+  @@index([sessionId, status])
+  history BookingHistory[]
+}
+
+model BookingHistory {
+  id        String   @id @default(uuid())
+  bookingId String
+  actorId   String
+  action    String
+  note      String?
+  createdAt DateTime @default(now())
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+  actor   User    @relation(fields: [actorId], references: [id])
+
+  @@index([bookingId, createdAt])
+}
+
+model MemberAlertDismissal {
+  id          String   @id @default(uuid())
+  memberId    String
+  expiryDate  DateTime
+  dismissedAt DateTime @default(now())
+
+  member Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  @@unique([memberId, expiryDate])
 }
