@@ -54,21 +54,55 @@ exports.getSessionsForConflictDetection = async () => {
   });
 };
 
-exports.getAllSessions = async (user) => {
-  const where = user.role === 'INSTRUCTOR'
-    ? {
+exports.getAllSessions = async (user, options) => {
+  const conditions = [];
+  if (user.role === 'INSTRUCTOR') {
+    conditions.push({
       OR: [
         { primaryInstructorId: user.id },
         { coInstructors: { some: { instructorId: user.id } } },
       ],
-    }
-    : {};
+    });
+  }
+  if (options.classId) {
+    conditions.push({ classId: options.classId });
+  }
+  if (options.instructorId) {
+    conditions.push({
+      OR: [
+        { primaryInstructorId: options.instructorId },
+        { coInstructors: { some: { instructorId: options.instructorId } } },
+      ],
+    });
+  }
+  if (options.room) {
+    conditions.push({ room: { contains: options.room, mode: 'insensitive' } });
+  }
+  if (options.search) {
+    conditions.push({
+      OR: [
+        { room: { contains: options.search, mode: 'insensitive' } },
+        { class: { is: { title: { contains: options.search, mode: 'insensitive' } } } },
+      ],
+    });
+  }
+  if (Object.keys(options.startTime).length > 0) {
+    conditions.push({ startTime: options.startTime });
+  }
 
-  return prisma.session.findMany({
-    where,
-    include: sessionDetails,
-    orderBy: { startTime: 'asc' },
-  });
+  const where = conditions.length > 0 ? { AND: conditions } : {};
+  const [sessions, total] = await Promise.all([
+    prisma.session.findMany({
+      where,
+      include: sessionDetails,
+      orderBy: options.orderBy,
+      skip: options.skip,
+      take: options.limit,
+    }),
+    prisma.session.count({ where }),
+  ]);
+
+  return { sessions, total };
 };
 
 exports.getSessionById = async (id, user) => {

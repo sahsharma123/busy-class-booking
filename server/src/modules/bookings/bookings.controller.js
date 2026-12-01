@@ -40,6 +40,7 @@ const validateCreateData = (body) => {
 
 const validateFilters = (query) => {
   const where = {};
+  const sessionFilter = {};
 
   if (Object.hasOwn(query, 'memberId')) {
     if (!isValidId(query.memberId)) {
@@ -60,7 +61,89 @@ const validateFilters = (query) => {
     where.status = query.status;
   }
 
+  if (Object.hasOwn(query, 'search')) {
+    if (typeof query.search !== 'string' || !query.search.trim()) {
+      throw validationError('search must be a non-empty string');
+    }
+    const search = query.search.trim();
+    where.member = {
+      is: {
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+          { phone: { contains: search, mode: 'insensitive' } },
+        ],
+      },
+    };
+  }
+  if (Object.hasOwn(query, 'classId')) {
+    if (!isValidId(query.classId)) {
+      throw validationError('classId must be a valid ID');
+    }
+    sessionFilter.classId = query.classId;
+  }
+
+  const dateRange = {};
+  if (Object.hasOwn(query, 'startDate')) {
+    const startDate = new Date(query.startDate);
+    const isInvalidDateOnly = typeof query.startDate === 'string'
+      && /^\d{4}-\d{2}-\d{2}$/.test(query.startDate)
+      && !Number.isNaN(startDate.getTime())
+      && startDate.toISOString().slice(0, 10) !== query.startDate;
+    if (typeof query.startDate !== 'string' || Number.isNaN(startDate.getTime()) || isInvalidDateOnly) {
+      throw validationError('startDate must be a valid date');
+    }
+    dateRange.gte = startDate;
+  }
+  if (Object.hasOwn(query, 'endDate')) {
+    if (typeof query.endDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(query.endDate)) {
+      throw validationError('endDate must be a valid date in YYYY-MM-DD format');
+    }
+    const endDate = new Date(`${query.endDate}T00:00:00.000Z`);
+    if (Number.isNaN(endDate.getTime()) || endDate.toISOString().slice(0, 10) !== query.endDate) {
+      throw validationError('endDate must be a valid date in YYYY-MM-DD format');
+    }
+    endDate.setUTCDate(endDate.getUTCDate() + 1);
+    dateRange.lt = endDate;
+  }
+  if (dateRange.gte && dateRange.lt && dateRange.gte >= dateRange.lt) {
+    throw validationError('endDate must not be earlier than startDate');
+  }
+  if (Object.keys(dateRange).length > 0) {
+    sessionFilter.startTime = dateRange;
+  }
+  if (Object.keys(sessionFilter).length > 0) {
+    where.session = { is: sessionFilter };
+  }
+
   return where;
+};
+
+const parseListOptions = (query) => {
+  const sortFields = ['bookedAt', 'updatedAt', 'status'];
+  const sortBy = query.sortBy === undefined ? 'bookedAt' : query.sortBy;
+  const order = query.order === undefined ? 'desc' : query.order;
+  const page = query.page === undefined ? 1 : Number(query.page);
+  const limit = query.limit === undefined ? 10 : Number(query.limit);
+  if (!sortFields.includes(sortBy)) {
+    throw validationError(`sortBy must be one of: ${sortFields.join(', ')}`);
+  }
+  if (!['asc', 'desc'].includes(order)) {
+    throw validationError('order must be asc or desc');
+  }
+  if (!Number.isInteger(page) || page < 1) {
+    throw validationError('page must be a positive integer');
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw validationError('limit must be an integer between 1 and 100');
+  }
+  return {
+    where: validateFilters(query),
+    page,
+    limit,
+    skip: (page - 1) * limit,
+    orderBy: { [sortBy]: order },
+  };
 };
 
 exports.createBooking = async (req, res) => {
@@ -88,10 +171,17 @@ exports.createBooking = async (req, res) => {
 
 exports.getAllBookings = async (req, res) => {
   try {
-    const bookings = await bookingsService.getAllBookings(validateFilters(req.query));
+    const options = parseListOptions(req.query);
+    const { bookings, total } = await bookingsService.getAllBookings(options);
     return res.status(200).json({
       message: 'Bookings fetched successfully',
       data: bookings,
+      pagination: {
+        page: options.page,
+        limit: options.limit,
+        total,
+        totalPages: Math.ceil(total / options.limit),
+      },
     });
   } catch (error) {
     return sendError(res, error, 'Failed to fetch bookings');

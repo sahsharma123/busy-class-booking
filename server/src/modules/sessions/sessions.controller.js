@@ -75,6 +75,79 @@ const validateSessionData = (body, { isCreate = false } = {}) => {
   return data;
 };
 
+const parsePagination = (query) => {
+  const page = query.page === undefined ? 1 : Number(query.page);
+  const limit = query.limit === undefined ? 10 : Number(query.limit);
+  if (!Number.isInteger(page) || page < 1) {
+    throw createError('page must be a positive integer');
+  }
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw createError('limit must be an integer between 1 and 100');
+  }
+  return { page, limit, skip: (page - 1) * limit };
+};
+
+const parseDateRange = (query, startField, endField) => {
+  const range = {};
+  if (query[startField] !== undefined) {
+    const date = new Date(query[startField]);
+    const isInvalidDateOnly = typeof query[startField] === 'string'
+      && DATE_PATTERN.test(query[startField])
+      && !Number.isNaN(date.getTime())
+      && date.toISOString().slice(0, 10) !== query[startField];
+    if (typeof query[startField] !== 'string' || Number.isNaN(date.getTime()) || isInvalidDateOnly) {
+      throw createError(`${startField} must be a valid date`);
+    }
+    range.gte = date;
+  }
+  if (query[endField] !== undefined) {
+    if (typeof query[endField] !== 'string' || !DATE_PATTERN.test(query[endField])
+      || !isValidCalendarDate(query[endField])) {
+      throw createError(`${endField} must be a valid date in YYYY-MM-DD format`);
+    }
+    const [year, month, day] = query[endField].split('-').map(Number);
+    range.lt = new Date(Date.UTC(year, month - 1, day + 1));
+  }
+  if (range.gte && range.lt && range.gte >= range.lt) {
+    throw createError(`${endField} must not be earlier than ${startField}`);
+  }
+  return range;
+};
+
+const parseSessionListQuery = (query) => {
+  const sortFields = ['startTime', 'room', 'capacity', 'duration'];
+  const sortBy = query.sortBy === undefined ? 'startTime' : query.sortBy;
+  const order = query.order === undefined ? 'asc' : query.order;
+  if (!sortFields.includes(sortBy)) {
+    throw createError(`sortBy must be one of: ${sortFields.join(', ')}`);
+  }
+  if (!['asc', 'desc'].includes(order)) {
+    throw createError('order must be asc or desc');
+  }
+  if (query.classId !== undefined && (typeof query.classId !== 'string' || !isValidId(query.classId))) {
+    throw createError('classId must be a valid ID');
+  }
+  if (query.instructorId !== undefined && (typeof query.instructorId !== 'string' || !isValidId(query.instructorId))) {
+    throw createError('instructorId must be a valid ID');
+  }
+  if (query.search !== undefined && (typeof query.search !== 'string' || !query.search.trim())) {
+    throw createError('search must be a non-empty string');
+  }
+  if (query.room !== undefined && (typeof query.room !== 'string' || !query.room.trim())) {
+    throw createError('room must be a non-empty string');
+  }
+
+  return {
+    ...parsePagination(query),
+    search: query.search?.trim(),
+    classId: query.classId,
+    instructorId: query.instructorId,
+    room: query.room?.trim(),
+    startTime: parseDateRange(query, 'startDate', 'endDate'),
+    orderBy: { [sortBy]: order },
+  };
+};
+
 const validateRecurringData = (body) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     throw createError('Request body must be an object');
@@ -336,10 +409,17 @@ exports.createRecurringSessions = async (req, res) => {
 
 exports.getAllSessions = async (req, res) => {
   try {
-    const sessions = await sessionsService.getAllSessions(req.user);
+    const options = parseSessionListQuery(req.query);
+    const { sessions, total } = await sessionsService.getAllSessions(req.user, options);
     return res.status(200).json({
       message: 'Sessions fetched successfully',
       data: sessions,
+      pagination: {
+        page: options.page,
+        limit: options.limit,
+        total,
+        totalPages: Math.ceil(total / options.limit),
+      },
     });
   } catch (error) {
     return sendError(res, error, 'Failed to fetch sessions');

@@ -101,12 +101,19 @@ exports.createBooking = async ({ memberId, sessionId, actorId }) => {
   });
 };
 
-exports.getAllBookings = async (where) => {
-  return prisma.booking.findMany({
-    where,
-    include: bookingListInclude,
-    orderBy: { bookedAt: 'desc' },
-  });
+exports.getAllBookings = async ({ where, orderBy, skip, limit }) => {
+  const [bookings, total] = await Promise.all([
+    prisma.booking.findMany({
+      where,
+      include: bookingListInclude,
+      orderBy,
+      skip,
+      take: limit,
+    }),
+    prisma.booking.count({ where }),
+  ]);
+
+  return { bookings, total };
 };
 
 exports.getBookingById = async (id) => {

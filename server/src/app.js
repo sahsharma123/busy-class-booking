@@ -8,6 +8,7 @@ const sessionsRoutes = require('./modules/sessions/sessions.routes');
 const bookingsRoutes = require('./modules/bookings/bookings.routes');
 const attendanceRoutes = require('./modules/attendance/attendance.routes');
 const dashboardRoutes = require('./modules/dashboard/dashboard.routes');
+const alertsRoutes = require('./modules/alerts/alerts.routes');
 
 
 const app = express();
@@ -23,6 +24,7 @@ app.use('/api/sessions', sessionsRoutes);
 app.use('/api/bookings', bookingsRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/dashboard', dashboardRoutes);
+app.use('/api/alerts', alertsRoutes);
 
 
 // Health check route
