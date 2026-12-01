@@ -5,6 +5,7 @@ const authRoutes = require('./modules/auth/auth.routes');
 const classesRoutes = require('./modules/classes/classes.routes');
 const membersRoutes = require('./modules/members/members.routes');
 const sessionsRoutes = require('./modules/sessions/sessions.routes');
+const bookingsRoutes = require('./modules/bookings/bookings.routes');
 
 
 const app = express();
@@ -17,6 +18,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/classes', classesRoutes);
 app.use('/api/members', membersRoutes);
 app.use('/api/sessions', sessionsRoutes);
+app.use('/api/bookings', bookingsRoutes);
 
 
 // Health check route
