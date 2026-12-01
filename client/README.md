@@ -1,16 +1,54 @@
-# React + Vite
+# BUSY Class Booking — Client
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React + Vite frontend for the BUSY Class Booking studio management application.
 
-Currently, two official plugins are available:
+## Tech Stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- React 19 + Vite
+- Tailwind CSS v4 (`@tailwindcss/vite`)
+- React Router (`react-router-dom`)
+- Axios
+- Lucide React icons
 
-## React Compiler
+## Requirements
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Node.js 20 or newer
+- Running BUSY Class Booking backend server (`../server`)
 
-## Expanding the ESLint configuration
+## Setup
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+1. Copy `.env.example` to `.env`:
+
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+
+2. Configure `VITE_API_URL` in `.env` (defaults to `http://localhost:5000/api` for local development).
+
+3. Install dependencies:
+
+   ```powershell
+   npm install
+   ```
+
+## Development
+
+Start the Vite development server:
+
+```powershell
+npm run dev
+```
+
+Vite prints the local URL in the terminal (normally `http://localhost:5173`).
+
+## Available Scripts
+
+- `npm run dev` — Start the development server with HMR.
+- `npm run lint` — Run ESLint across the client codebase.
+- `npm run build` — Build the production bundle into `dist/`.
+- `npm run preview` — Preview the production build locally.
+
+## Deployment Notes
+
+- Set `VITE_API_URL` at build time to the deployed backend API URL (including `/api`); do not rely on the localhost fallback in production.
+- Ensure the backend `CLIENT_ORIGIN` environment variable includes the deployed frontend origin.

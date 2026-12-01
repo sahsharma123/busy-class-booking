@@ -261,7 +261,7 @@ const generateRecurringStartTimes = ({ startTime, recurrence }) => {
   return occurrences;
 };
 
-const getConflictReason = (candidate, existingSession) => {
+const getConflictReason = (candidate, existingSession, { checkRoom = true, checkInstructor = true } = {}) => {
   const candidateEnd = new Date(candidate.startTime.getTime() + candidate.duration * 60 * 1000);
   const existingEnd = new Date(existingSession.startTime.getTime() + existingSession.duration * 60 * 1000);
   const overlaps = candidate.startTime < existingEnd && existingSession.startTime < candidateEnd;
@@ -270,15 +270,34 @@ const getConflictReason = (candidate, existingSession) => {
   }
 
   const reasons = [];
-  if (candidate.room === existingSession.room) {
+  if (checkRoom && candidate.room.toLowerCase() === existingSession.room.toLowerCase()) {
     reasons.push('Room conflict');
   }
-  if (candidate.primaryInstructorId === existingSession.primaryInstructorId
-    || existingSession.coInstructors.some((assignment) => assignment.instructorId === candidate.primaryInstructorId)) {
+  const candidateInstructorIds = new Set([
+    candidate.primaryInstructorId,
+    ...(candidate.coInstructors || []).map((assignment) => assignment.instructorId),
+  ]);
+  const existingInstructorIds = [
+    existingSession.primaryInstructorId,
+    ...(existingSession.coInstructors || []).map((assignment) => assignment.instructorId),
+  ];
+  if (checkInstructor && existingInstructorIds.some((instructorId) => candidateInstructorIds.has(instructorId))) {
     reasons.push('Instructor conflict');
   }
 
   return reasons.length > 0 ? reasons.join(' and ') : null;
+};
+
+const ensureNoSessionConflict = async (candidate, { excludeSessionId, checkRoom, checkInstructor } = {}) => {
+  const sessions = await sessionsService.getSessionsForConflictDetection();
+  const conflict = sessions
+    .filter((session) => session.id !== excludeSessionId)
+    .map((session) => getConflictReason(candidate, session, { checkRoom, checkInstructor }))
+    .find(Boolean);
+
+  if (conflict) {
+    throw createError(`Session conflicts with an existing session: ${conflict}`, 409);
+  }
 };
 
 const getClassAndInstructor = async (data) => {
@@ -339,6 +358,8 @@ exports.createSession = async (req, res) => {
     if (!Object.hasOwn(data, 'capacity')) {
       data.capacity = classRecord.defaultCapacity;
     }
+
+    await ensureNoSessionConflict({ ...data, coInstructors: [] });
 
     const session = await sessionsService.createSession(data);
     return res.status(201).json({
@@ -454,9 +475,13 @@ exports.addCoInstructor = async (req, res) => {
   try {
     const instructorId = validateCoInstructorBody(req.body);
     const [session, instructor] = await Promise.all([
-      getSessionForCoInstructorManagement(req.params.id),
+      sessionsService.getSessionForConflictDetection(req.params.id),
       sessionsService.getInstructorById(instructorId),
     ]);
+
+    if (!session) {
+      return res.status(404).json({ message: 'Session not found' });
+    }
 
     if (!instructor) {
       return res.status(404).json({ message: 'Instructor not found' });
@@ -464,6 +489,12 @@ exports.addCoInstructor = async (req, res) => {
     if (session.primaryInstructorId === instructorId) {
       return res.status(409).json({ message: 'Primary instructor cannot also be a co-instructor' });
     }
+
+    await ensureNoSessionConflict({
+      ...session,
+      primaryInstructorId: instructorId,
+      coInstructors: [],
+    }, { excludeSessionId: session.id, checkRoom: false, checkInstructor: true });
 
     const assignment = await sessionsService.addCoInstructor(req.params.id, instructorId);
     return res.status(201).json({
@@ -532,13 +563,16 @@ exports.updateSession = async (req, res) => {
   }
 
   try {
-    const existingSession = await sessionsService.getSessionById(req.params.id, req.user);
+    const existingSession = await sessionsService.getSessionForConflictDetection(req.params.id);
     if (!existingSession) {
       return res.status(404).json({ message: 'Session not found' });
     }
 
     const data = validateSessionData(req.body);
     await getClassAndInstructor(data);
+    if (['primaryInstructorId', 'room', 'startTime', 'duration'].some((field) => Object.hasOwn(data, field))) {
+      await ensureNoSessionConflict({ ...existingSession, ...data }, { excludeSessionId: existingSession.id });
+    }
     const session = await sessionsService.updateSession(req.params.id, data);
     return res.status(200).json({
       message: 'Session updated successfully',

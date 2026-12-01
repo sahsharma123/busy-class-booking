@@ -222,6 +222,13 @@ exports.cancelBooking = async (req, res) => {
       data: booking,
     });
   } catch (error) {
+    // Temporary diagnostic logging for cancellation failures. Do not log request data or tokens.
+    console.error('Booking cancellation failed:', {
+      name: error.name,
+      code: error.code,
+      message: error.message,
+      meta: error.meta,
+    });
     return sendError(res, error, 'Failed to cancel booking');
   }
 };

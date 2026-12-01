@@ -9,12 +9,23 @@ const bookingsRoutes = require('./modules/bookings/bookings.routes');
 const attendanceRoutes = require('./modules/attendance/attendance.routes');
 const dashboardRoutes = require('./modules/dashboard/dashboard.routes');
 const alertsRoutes = require('./modules/alerts/alerts.routes');
+const instructorsRoutes = require('./modules/instructors/instructors.routes');
 
+const allowedOrigins = process.env.CLIENT_ORIGIN
+  ? process.env.CLIENT_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean)
+  : [];
 
 const app = express();
 
 // Middleware
-app.use(cors());
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Origin not allowed by CORS'));
+  },
+}));
 app.use(express.json());
 
 app.use('/api/auth', authRoutes);
@@ -25,6 +36,7 @@ app.use('/api/bookings', bookingsRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/alerts', alertsRoutes);
+app.use('/api/instructors', instructorsRoutes);
 
 
 // Health check route

@@ -54,6 +54,22 @@ exports.getSessionsForConflictDetection = async () => {
   });
 };
 
+exports.getSessionForConflictDetection = async (id) => {
+  return prisma.session.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      primaryInstructorId: true,
+      room: true,
+      startTime: true,
+      duration: true,
+      coInstructors: {
+        select: { instructorId: true },
+      },
+    },
+  });
+};
+
 exports.getAllSessions = async (user, options) => {
   const conditions = [];
   if (user.role === 'INSTRUCTOR') {

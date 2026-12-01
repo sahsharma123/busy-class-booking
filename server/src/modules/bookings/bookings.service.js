@@ -172,5 +172,5 @@ exports.cancelBooking = async ({ bookingId, actorId }) => {
       where: { id: booking.id },
       include: bookingDetailInclude,
     });
-  });
+  }, { timeout: 15000 });
 };

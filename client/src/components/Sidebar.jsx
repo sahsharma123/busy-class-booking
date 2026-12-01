@@ -1,9 +1,10 @@
-import { Bell, BookOpen, CalendarDays, CalendarRange, ClipboardCheck, LayoutDashboard, LogOut, Menu, Users, X } from 'lucide-react';
+import { Bell, BookOpen, CalendarDays, CalendarRange, ClipboardCheck, LayoutDashboard, LogOut, Menu, UserRoundCog, Users, X } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 
 const staffNavigation = [
   { label: 'Dashboard', to: '/dashboard', icon: LayoutDashboard }, { label: 'Classes', to: '/classes', icon: BookOpen },
   { label: 'Sessions', to: '/sessions', icon: CalendarDays }, { label: 'Members', to: '/members', icon: Users },
+  { label: 'Instructors', to: '/instructors', icon: UserRoundCog },
   { label: 'Bookings', to: '/bookings', icon: CalendarRange }, { label: 'Attendance', to: '/attendance', icon: ClipboardCheck },
   { label: 'Alerts', to: '/alerts', icon: Bell },
 ];
