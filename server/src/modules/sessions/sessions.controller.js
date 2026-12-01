@@ -2,6 +2,7 @@ const sessionsService = require('./sessions.service');
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const DATE_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})?$/;
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const SESSION_FIELDS = ['classId', 'primaryInstructorId', 'room', 'startTime', 'duration', 'capacity'];
 
 const isValidId = (id) => UUID_PATTERN.test(id);
@@ -74,6 +75,139 @@ const validateSessionData = (body, { isCreate = false } = {}) => {
   return data;
 };
 
+const validateRecurringData = (body) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw createError('Request body must be an object');
+  }
+
+  for (const field of ['classId', 'primaryInstructorId', 'room', 'startTime', 'recurrence']) {
+    if (!Object.hasOwn(body, field)) {
+      throw createError(`${field} is required`);
+    }
+  }
+
+  if (typeof body.classId !== 'string' || !isValidId(body.classId)) {
+    throw createError('classId must be a valid ID');
+  }
+  if (typeof body.primaryInstructorId !== 'string' || !isValidId(body.primaryInstructorId)) {
+    throw createError('primaryInstructorId must be a valid ID');
+  }
+  if (typeof body.room !== 'string' || !body.room.trim()) {
+    throw createError('Room must be a non-empty string');
+  }
+  if (typeof body.startTime !== 'string' || !DATE_TIME_PATTERN.test(body.startTime)) {
+    throw createError('Start time must be a valid date/time');
+  }
+
+  const startTime = new Date(body.startTime);
+  if (Number.isNaN(startTime.getTime()) || !isValidCalendarDate(body.startTime)) {
+    throw createError('Start time must be a valid date/time');
+  }
+
+  for (const field of ['duration', 'capacity']) {
+    if (Object.hasOwn(body, field) && (!Number.isInteger(body[field]) || body[field] <= 0)) {
+      throw createError(`${field} must be a positive integer`);
+    }
+  }
+
+  const recurrence = body.recurrence;
+  if (!recurrence || typeof recurrence !== 'object' || Array.isArray(recurrence)) {
+    throw createError('recurrence must be an object');
+  }
+  if (recurrence.frequency !== 'WEEKLY') {
+    throw createError('recurrence.frequency must be WEEKLY');
+  }
+  if (!Number.isInteger(recurrence.interval) || recurrence.interval <= 0) {
+    throw createError('recurrence.interval must be a positive integer');
+  }
+  if (!Array.isArray(recurrence.daysOfWeek) || recurrence.daysOfWeek.length === 0
+    || recurrence.daysOfWeek.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
+    throw createError('recurrence.daysOfWeek must contain weekday numbers from 0 to 6');
+  }
+  if (typeof recurrence.endDate !== 'string' || !DATE_PATTERN.test(recurrence.endDate)
+    || !isValidCalendarDate(recurrence.endDate)) {
+    throw createError('recurrence.endDate must be a valid date');
+  }
+
+  const [endYear, endMonth, endDay] = recurrence.endDate.split('-').map(Number);
+  const endDate = new Date(Date.UTC(endYear, endMonth - 1, endDay));
+  const startDate = new Date(Date.UTC(
+    startTime.getUTCFullYear(),
+    startTime.getUTCMonth(),
+    startTime.getUTCDate()
+  ));
+  if (endDate < startDate) {
+    throw createError('recurrence.endDate cannot be earlier than the start date');
+  }
+
+  return {
+    classId: body.classId,
+    primaryInstructorId: body.primaryInstructorId,
+    room: body.room.trim(),
+    startTime,
+    duration: body.duration,
+    capacity: body.capacity,
+    recurrence: {
+      interval: recurrence.interval,
+      daysOfWeek: [...new Set(recurrence.daysOfWeek)].sort((a, b) => a - b),
+      endDate,
+    },
+  };
+};
+
+const generateRecurringStartTimes = ({ startTime, recurrence }) => {
+  const startDate = new Date(Date.UTC(
+    startTime.getUTCFullYear(),
+    startTime.getUTCMonth(),
+    startTime.getUTCDate()
+  ));
+  const firstWeekStart = new Date(startDate);
+  firstWeekStart.setUTCDate(firstWeekStart.getUTCDate() - firstWeekStart.getUTCDay());
+  const occurrences = [];
+
+  for (let date = new Date(startDate); date <= recurrence.endDate; date.setUTCDate(date.getUTCDate() + 1)) {
+    const weeksSinceStart = Math.floor((date - firstWeekStart) / (7 * 24 * 60 * 60 * 1000));
+    if (weeksSinceStart % recurrence.interval !== 0 || !recurrence.daysOfWeek.includes(date.getUTCDay())) {
+      continue;
+    }
+
+    const occurrence = new Date(Date.UTC(
+      date.getUTCFullYear(),
+      date.getUTCMonth(),
+      date.getUTCDate(),
+      startTime.getUTCHours(),
+      startTime.getUTCMinutes(),
+      startTime.getUTCSeconds(),
+      startTime.getUTCMilliseconds()
+    ));
+    if (occurrence >= startTime) {
+      occurrences.push(occurrence);
+    }
+  }
+
+  return occurrences;
+};
+
+const getConflictReason = (candidate, existingSession) => {
+  const candidateEnd = new Date(candidate.startTime.getTime() + candidate.duration * 60 * 1000);
+  const existingEnd = new Date(existingSession.startTime.getTime() + existingSession.duration * 60 * 1000);
+  const overlaps = candidate.startTime < existingEnd && existingSession.startTime < candidateEnd;
+  if (!overlaps) {
+    return null;
+  }
+
+  const reasons = [];
+  if (candidate.room === existingSession.room) {
+    reasons.push('Room conflict');
+  }
+  if (candidate.primaryInstructorId === existingSession.primaryInstructorId
+    || existingSession.coInstructors.some((assignment) => assignment.instructorId === candidate.primaryInstructorId)) {
+    reasons.push('Instructor conflict');
+  }
+
+  return reasons.length > 0 ? reasons.join(' and ') : null;
+};
+
 const getClassAndInstructor = async (data) => {
   const [classRecord, instructor] = await Promise.all([
     Object.hasOwn(data, 'classId') ? sessionsService.getClassById(data.classId) : null,
@@ -140,6 +274,63 @@ exports.createSession = async (req, res) => {
     });
   } catch (error) {
     return sendError(res, error, 'Failed to create session');
+  }
+};
+
+exports.createRecurringSessions = async (req, res) => {
+  try {
+    const data = validateRecurringData(req.body);
+    const classRecord = await getClassAndInstructor(data);
+    const duration = data.duration ?? classRecord.defaultDuration;
+    const capacity = data.capacity ?? classRecord.defaultCapacity;
+    const occurrenceStartTimes = generateRecurringStartTimes(data);
+    const existingSessions = await sessionsService.getSessionsForConflictDetection();
+    const createdSessions = [];
+    const conflicts = [];
+    const sessionsToCheck = [...existingSessions];
+
+    for (const startTime of occurrenceStartTimes) {
+      const candidate = {
+        classId: data.classId,
+        primaryInstructorId: data.primaryInstructorId,
+        room: data.room,
+        startTime,
+        duration,
+        capacity,
+      };
+      const reason = sessionsToCheck
+        .map((existingSession) => getConflictReason(candidate, existingSession))
+        .find(Boolean);
+
+      if (reason) {
+        conflicts.push({ startTime, room: data.room, reason });
+        continue;
+      }
+
+      const session = await sessionsService.createSession(candidate);
+      createdSessions.push(session);
+      sessionsToCheck.push({
+        id: session.id,
+        primaryInstructorId: session.primaryInstructorId,
+        room: session.room,
+        startTime: session.startTime,
+        duration: session.duration,
+        coInstructors: [],
+      });
+    }
+
+    return res.status(201).json({
+      message: 'Recurring sessions processed',
+      summary: {
+        total: occurrenceStartTimes.length,
+        created: createdSessions.length,
+        skipped: conflicts.length,
+      },
+      createdSessions,
+      conflicts,
+    });
+  } catch (error) {
+    return sendError(res, error, 'Failed to create recurring sessions');
   }
 };
 

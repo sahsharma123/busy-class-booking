@@ -39,6 +39,21 @@ exports.createSession = async (data) => {
   });
 };
 
+exports.getSessionsForConflictDetection = async () => {
+  return prisma.session.findMany({
+    select: {
+      id: true,
+      primaryInstructorId: true,
+      room: true,
+      startTime: true,
+      duration: true,
+      coInstructors: {
+        select: { instructorId: true },
+      },
+    },
+  });
+};
+
 exports.getAllSessions = async (user) => {
   const where = user.role === 'INSTRUCTOR'
     ? {

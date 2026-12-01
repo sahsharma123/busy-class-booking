@@ -6,6 +6,7 @@ const { authenticate } = require('../../middleware/auth.middleware');
 const { authorize } = require('../../middleware/role.middleware');
 
 router.post('/', authenticate, authorize('STAFF'), sessionsController.createSession);
+router.post('/recurring', authenticate, authorize('STAFF'), sessionsController.createRecurringSessions);
 router.get('/', authenticate, sessionsController.getAllSessions);
 router.post('/:id/co-instructors', authenticate, authorize('STAFF'), sessionsController.addCoInstructor);
 router.get('/:id/co-instructors', authenticate, authorize('STAFF'), sessionsController.getCoInstructors);
