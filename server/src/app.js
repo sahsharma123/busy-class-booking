@@ -1,6 +1,8 @@
 const express = require('express');
 const cors = require('cors');
+
 const authRoutes = require('./modules/auth/auth.routes');
+const classesRoutes = require('./modules/classes/classes.routes');
 
 
 const app = express();
@@ -8,7 +10,10 @@ const app = express();
 // Middleware
 app.use(cors());
 app.use(express.json());
+
 app.use('/api/auth', authRoutes);
+app.use('/api/classes', classesRoutes);
+
 
 // Health check route
 app.get('/', (req, res) => {
