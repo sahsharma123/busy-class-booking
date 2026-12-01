@@ -4,6 +4,7 @@ const cors = require('cors');
 const authRoutes = require('./modules/auth/auth.routes');
 const classesRoutes = require('./modules/classes/classes.routes');
 const membersRoutes = require('./modules/members/members.routes');
+const sessionsRoutes = require('./modules/sessions/sessions.routes');
 
 
 const app = express();
@@ -15,6 +16,7 @@ app.use(express.json());
 app.use('/api/auth', authRoutes);
 app.use('/api/classes', classesRoutes);
 app.use('/api/members', membersRoutes);
+app.use('/api/sessions', sessionsRoutes);
 
 
 // Health check route
