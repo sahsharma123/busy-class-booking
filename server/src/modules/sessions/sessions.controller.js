@@ -96,6 +96,24 @@ const getClassAndInstructor = async (data) => {
   return classRecord;
 };
 
+const getSessionForCoInstructorManagement = async (sessionId) => {
+  const session = await sessionsService.getSessionForCoInstructorManagement(sessionId);
+  if (!session) {
+    throw createError('Session not found', 404);
+  }
+  return session;
+};
+
+const validateCoInstructorBody = (body) => {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw createError('Request body must be an object');
+  }
+  if (typeof body.instructorId !== 'string' || !isValidId(body.instructorId)) {
+    throw createError('instructorId must be a valid ID');
+  }
+  return body.instructorId;
+};
+
 const sendError = (res, error, fallbackMessage) => {
   if (error.statusCode) {
     return res.status(error.statusCode).json({ message: error.message });
@@ -154,6 +172,86 @@ exports.getSessionById = async (req, res) => {
     });
   } catch (error) {
     return sendError(res, error, 'Failed to fetch session');
+  }
+};
+
+exports.addCoInstructor = async (req, res) => {
+  if (!isValidId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid session ID' });
+  }
+
+  try {
+    const instructorId = validateCoInstructorBody(req.body);
+    const [session, instructor] = await Promise.all([
+      getSessionForCoInstructorManagement(req.params.id),
+      sessionsService.getInstructorById(instructorId),
+    ]);
+
+    if (!instructor) {
+      return res.status(404).json({ message: 'Instructor not found' });
+    }
+    if (session.primaryInstructorId === instructorId) {
+      return res.status(409).json({ message: 'Primary instructor cannot also be a co-instructor' });
+    }
+
+    const assignment = await sessionsService.addCoInstructor(req.params.id, instructorId);
+    return res.status(201).json({
+      message: 'Co-instructor added successfully',
+      data: assignment,
+    });
+  } catch (error) {
+    if (error.code === 'P2002') {
+      return res.status(409).json({ message: 'Instructor is already assigned as a co-instructor' });
+    }
+    return sendError(res, error, 'Failed to add co-instructor');
+  }
+};
+
+exports.getCoInstructors = async (req, res) => {
+  if (!isValidId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid session ID' });
+  }
+
+  try {
+    await getSessionForCoInstructorManagement(req.params.id);
+    const coInstructors = await sessionsService.getCoInstructors(req.params.id);
+    return res.status(200).json({
+      message: 'Co-instructors fetched successfully',
+      data: coInstructors,
+    });
+  } catch (error) {
+    return sendError(res, error, 'Failed to fetch co-instructors');
+  }
+};
+
+exports.removeCoInstructor = async (req, res) => {
+  if (!isValidId(req.params.id)) {
+    return res.status(400).json({ message: 'Invalid session ID' });
+  }
+  if (!isValidId(req.params.instructorId)) {
+    return res.status(400).json({ message: 'Invalid instructor ID' });
+  }
+
+  try {
+    const [session, instructor] = await Promise.all([
+      getSessionForCoInstructorManagement(req.params.id),
+      sessionsService.getInstructorById(req.params.instructorId),
+    ]);
+
+    if (!instructor) {
+      return res.status(404).json({ message: 'Instructor not found' });
+    }
+    if (session.primaryInstructorId === req.params.instructorId) {
+      return res.status(409).json({ message: 'Primary instructor is not a co-instructor assignment' });
+    }
+
+    await sessionsService.removeCoInstructor(req.params.id, req.params.instructorId);
+    return res.status(200).json({ message: 'Co-instructor removed successfully' });
+  } catch (error) {
+    if (error.code === 'P2025') {
+      return res.status(404).json({ message: 'Co-instructor assignment not found' });
+    }
+    return sendError(res, error, 'Failed to remove co-instructor');
   }
 };
 
