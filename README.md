@@ -1,3 +1,17 @@
+# **DEMO LOGIN CREDENTIALS**
+
+> **Use these demo accounts to sign in and test both Staff and Instructor roles.**
+>
+> | Role | Email | Password |
+> | --- | --- | --- |
+> | **Staff** | `instructor@test.com` | `Test@12345` |
+> | **Instructor** | `instructor2@test.com` | `Test@12345` |
+>
+> ### **LIVE DEPLOYMENT**
+> **Live App (Vercel):** https://busy-class-booking.vercel.app
+
+---
+
 # BUSY Class Booking
 
 Full-stack class booking application built with React, Express, PostgreSQL, and Prisma.
